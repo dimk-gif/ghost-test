@@ -165,20 +165,28 @@
             if (tab === 'favs') renderFavorites();
         }
 
-        // --- ПОИСК (CORS FIX через JSONP) ---
-        function searchMusic() {
+        // --- ПОИСК (ЧЕРЕЗ ПРОКСИ) ---
+        async function searchMusic() {
             const query = document.getElementById('search-input').value.trim();
             if (!query) return;
 
             document.getElementById('search-results').innerHTML = '';
             document.getElementById('search-loader').style.display = 'block';
 
-            const callbackName = 'itunesCallback_' + Math.round(100000 * Math.random());
-            
-            window[callbackName] = function(data) {
+            try {
+                // Используем allorigins.win как прокси, чтобы обойти блокировку iPhone
+                const apiUrl = `https://itunes.apple.com/search?term=${encodeURIComponent(query)}&media=music&entity=song&limit=15&country=RU`;
+                const proxyUrl = `https://api.allorigins.win/get?url=${encodeURIComponent(apiUrl)}`;
+                
+                const res = await fetch(proxyUrl);
+                if (!res.ok) throw new Error("Прокси не отвечает");
+                
+                const jsonWrapper = await res.json();
+                const data = JSON.parse(jsonWrapper.contents); // AllOrigins оборачивает ответ
+
                 document.getElementById('search-loader').style.display = 'none';
                 const container = document.getElementById('search-results');
-                
+
                 if (!data.results || data.results.length === 0) {
                     container.innerHTML = '<div style="text-align:center; color:#888; margin-top:20px;">Ничего не найдено</div>';
                     return;
@@ -198,20 +206,10 @@
                     `;
                     container.appendChild(div);
                 });
-                
-                document.body.removeChild(script);
-                delete window[callbackName];
-            };
-
-            const script = document.createElement('script');
-            script.src = `https://itunes.apple.com/search?term=${encodeURIComponent(query)}&media=music&entity=song&limit=15&country=RU&callback=${callbackName}`;
-            script.onerror = function() {
+            } catch (e) {
                 document.getElementById('search-loader').style.display = 'none';
-                alert("Ошибка сети. Проверьте интернет.");
-                document.body.removeChild(script);
-                delete window[callbackName];
-            };
-            document.body.appendChild(script);
+                alert("Ошибка сети: " + e.message);
+            }
         }
 
         function handleEnter(e) {
